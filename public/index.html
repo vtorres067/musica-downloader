@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Musica Downloader</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <header>
+    <h1>musica.</h1>
+    <div class="header-actions">
+      <a href="/admin" class="btn-admin">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        Admin
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="hero-badge">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        Biblioteca musical
+      </div>
+      <h2>Tu musica, al instante</h2>
+      <p>Explora albumes y descarga tus canciones favoritas</p>
+    </div>
+
+    <div id="albums-container" class="albums-grid">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const gradientCache = {};
+
+    function getAlbumGradients(name) {
+      if (gradientCache[name]) return gradientCache[name];
+      let hash = 0;
+      for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const h1 = ((hash % 360) + 360) % 360;
+      const h2 = (h1 + 40 + ((hash * 7) % 60)) % 360;
+      const palettes = [
+        [`hsl(${h1},70%,50%)`, `hsl(${h2},60%,35%)`],
+        [`hsl(${h1},80%,40%)`, `hsl(${(h1+50)%360},70%,25%)`],
+        [`hsl(${h1},60%,55%)`, `hsl(${(h1+90)%360},50%,30%)`],
+      ];
+      const g = palettes[Math.abs(hash) % palettes.length];
+      gradientCache[name] = g;
+      return g;
+    }
+
+    async function loadAlbums() {
+      const res = await fetch('/api/albums');
+      const albums = await res.json();
+      const container = document.getElementById('albums-container');
+
+      if (albums.length === 0) {
+        container.innerHTML = '<div class="empty"><div class="empty-icon">&#9835;</div><p>No hay musica disponible aun</p></div>';
+        return;
+      }
+
+      container.innerHTML = albums.map((album, idx) => {
+        const [c1, c2] = getAlbumGradients(album.name);
+        const initial = album.name.charAt(0).toUpperCase();
+        return `
+          <div class="album-card">
+            <div class="album-header" onclick="toggleAlbum(this)">
+              <div class="album-header-left">
+                <div class="album-cover" style="background:linear-gradient(135deg,${c1},${c2})">${initial}</div>
+                <div class="album-info">
+                  <h3>${album.name}</h3>
+                  <span>${album.songs.length} cancion(es)</span>
+                </div>
+              </div>
+              <div class="album-header-actions">
+                <button class="btn-download btn-download-album" onclick="event.stopPropagation();downloadAlbum('${album.name}')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  ZIP
+                </button>
+                <span class="album-chevron">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </span>
+              </div>
+            </div>
+            <div class="song-list">
+              ${album.songs.length === 0
+                ? '<div class="empty" style="padding:20px;font-size:0.85rem">Sin canciones</div>'
+                : album.songs.map((song, sIdx) => `
+                  <div class="song-item">
+                    <div class="song-left">
+                      <span class="song-number">${String(sIdx + 1).padStart(2, '0')}</span>
+                      <span class="song-name">${song}</span>
+                    </div>
+                    <button class="btn-download btn-download-song" onclick="downloadSong('${album.name}','${song}')">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      Descargar
+                    </button>
+                  </div>
+                `).join('')
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleAlbum(header) {
+      const card = header.closest('.album-card');
+      const list = card.querySelector('.song-list');
+      const chevron = card.querySelector('.album-chevron');
+      list.classList.toggle('open');
+      chevron.classList.toggle('open');
+    }
+
+    function downloadAlbum(album) {
+      window.location.href = '/api/download/' + encodeURIComponent(album);
+      showToast('Descargando ' + album + '.zip');
+    }
+
+    function downloadSong(album, song) {
+      window.location.href = '/api/download/' + encodeURIComponent(album) + '?song=' + encodeURIComponent(song);
+      showToast('Descargando ' + song);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    loadAlbums();
+  </script>
+</body>
+</html>
